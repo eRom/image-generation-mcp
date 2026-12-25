@@ -1,0 +1,30 @@
+{
+  "$schema": "https://www.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "image-maker",
+  "displayName": "Image Maker",
+  "description": "Génère et retouche des images avec sept modèles d'OpenRouter, enregistrées sur l'ordinateur, et apprend à Claude à cadrer la demande, choisir le modèle et écrire le prompt qu'il attend.",
+  "version": "0.1.0",
+  "author": { "name": "Romain Ecarnot", "url": "https://github.com/eRom" },
+  "repository": "https://github.com/eRom/image-generation-mcp",
+  "license": "MIT",
+  "keywords": ["images", "image-generation", "mcp", "openrouter", "prompting"],
+  "mcpServers": {
+    "images": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/image-maker.mjs"],
+      "env": {
+        "IMAGE_MAKER_API_KEY": "${user_config.openrouter_api_key}",
+        "NODE_USE_ENV_PROXY": "1"
+      }
+    }
+  },
+  "userConfig": {
+    "openrouter_api_key": {
+      "type": "string",
+      "title": "Clé OpenRouter",
+      "description": "À créer sur https://openrouter.ai/settings/keys, avec une limite de dépense. Chaque image est facturée sur ce compte. Laissez vide si la variable OPENROUTER_API_KEY est déjà définie, par exemple dans une session cloud.",
+      "sensitive": true
+    }
+  }
+}

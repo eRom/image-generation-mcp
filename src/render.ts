@@ -16,16 +16,24 @@ export function toolError(message: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text: message }] };
 }
 
-export async function renderOutcome(outcome: Outcome, imagesBinding: ImagesBinding): Promise<CallToolResult> {
-  const { images, requested, errors } = outcome;
-  if (images.length === 0) {
-    return toolError(`No image was generated. ${[...new Set(errors)].join(' ') || 'OpenRouter returned an empty result.'}`);
-  }
+export function missing({ images, requested, errors }: Outcome): string[] {
+  if (images.length >= requested) return [];
+  return [`Only ${images.length} of ${requested} images could be generated. ${[...new Set(errors)].join(' ')}`.trim()];
+}
 
-  const lines: string[] = [];
-  if (images.length < requested) {
-    lines.push(`Only ${images.length} of ${requested} images could be generated. ${[...new Set(errors)].join(' ')}`.trim());
-  }
+export function costLine({ cost }: Outcome): string[] {
+  return cost === undefined ? [] : [`Cost: $${Number(cost.toFixed(4))}`];
+}
+
+export function nothingGenerated({ errors }: Outcome): CallToolResult {
+  return toolError(`No image was generated. ${[...new Set(errors)].join(' ') || 'OpenRouter returned an empty result.'}`);
+}
+
+export async function renderOutcome(outcome: Outcome, imagesBinding: ImagesBinding): Promise<CallToolResult> {
+  const { images } = outcome;
+  if (images.length === 0) return nothingGenerated(outcome);
+
+  const lines = missing(outcome);
   if (images.some(image => image.url)) {
     const expiry = outcome.expiresAt ? `until ${new Date(outcome.expiresAt * 1000).toISOString()}` : 'for up to 24 hours';
     lines.push(`Full-size download links, valid ${expiry}. Anyone with a link can open it.`);
@@ -44,7 +52,7 @@ export async function renderOutcome(outcome: Outcome, imagesBinding: ImagesBindi
   }
   if (shown.length > 0) lines.push('The images below are reduced WebP previews.');
   if (shown.length < inline.length) lines.push(`${inline.length - shown.length} preview(s) could not be produced.`);
-  if (outcome.cost !== undefined) lines.push(`Cost: $${Number(outcome.cost.toFixed(4))}`);
+  lines.push(...costLine(outcome));
 
   return { content: [{ type: 'text', text: lines.join('\n') }, ...shown] };
 }
@@ -67,7 +75,7 @@ async function preview(image: GeneratedImage, binding: ImagesBinding, maxCharact
   return undefined;
 }
 
-async function load(image: GeneratedImage): Promise<Blob> {
+export async function load(image: GeneratedImage): Promise<Blob> {
   if (!image.url) return new Blob([Buffer.from(image.base64 ?? '', 'base64')]);
   const response = await fetch(image.url);
   if (!response.ok) throw new Error(`Download failed with HTTP ${response.status}`);

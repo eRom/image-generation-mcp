@@ -18,6 +18,8 @@ export interface Batch {
 }
 
 export interface GeneratedImage {
+  /** The same each time the result is read, unlike the signed URL. */
+  id?: string;
   url?: string;
   /** Set only when OpenRouter could not issue a URL. */
   base64?: string;
@@ -63,7 +65,8 @@ export async function start(client: OpenRouterClient, requests: ImageRequest[], 
   if (jobIds.length > 0) return { createdAt: Date.now(), output, requested, jobIds };
 
   const { reason } = settled[0] as PromiseRejectedResult;
-  // Jobs answer 400 to accounts with zero data retention or without stored image URLs.
+  // Jobs answer 400 to accounts with zero data retention or without stored image URLs, and to large inline images.
+  // Inline images still try jobs first: some megabytes do pass, and a job can be read again after a cut.
   // A request that is invalid for another reason gets its own 400 below, at no cost.
   if (!(reason instanceof OpenRouterError && reason.status === 400)) throw reason;
   return generateNow(client, requests, requested, output);
@@ -96,7 +99,7 @@ export async function check(client: OpenRouterClient, batch: Batch): Promise<Bat
     outcome: {
       output: batch.output,
       requested: batch.requested,
-      images: completed.flatMap(job => (job.urls ?? []).map(url => ({ url }))),
+      images: completed.flatMap(job => (job.urls ?? []).map((url, index) => ({ id: `${job.id}-${index + 1}`, url }))),
       expiresAt: earliest(completed),
       cost: totalCost(completed),
       errors: jobs.flatMap(job =>
@@ -107,7 +110,9 @@ export async function check(client: OpenRouterClient, batch: Batch): Promise<Bat
 }
 
 export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (!(error instanceof Error)) return String(error);
+  // fetch only says "fetch failed": the reason, such as a blocked host, is in the cause.
+  return error.cause instanceof Error && error.cause.message ? `${error.message}: ${error.cause.message}` : error.message;
 }
 
 function earliest(items: { expires_at?: number }[]): number | undefined {

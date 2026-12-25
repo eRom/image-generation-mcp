@@ -32,6 +32,25 @@ claude mcp add --transport http image-generation https://image-generation-mcp.<v
   --header "Authorization: Bearer sk-or-..."
 ```
 
+## Plugin `image-maker`
+
+Pour Claude Code, le plus simple est le plugin : il réunit la skill et une version locale du serveur.
+
+```
+/plugin marketplace add eRom/erom-marketplace
+/plugin install image-maker@erom-marketplace
+```
+
+- Claude Code demande la clé OpenRouter à l'installation et la garde dans son magasin d'identifiants, jamais dans ce dépôt.
+- Dans une session cloud, il n'y a pas de question : définissez `OPENROUTER_API_KEY` dans l'environnement. Avec un secret réseau pour `openrouter.ai`, une valeur factice suffit. Le réseau doit autoriser `openrouter.ai`.
+- OpenRouter est appelé depuis votre propre connexion. Certains modèles, comme Muse Image 2, sont refusés au serveur distant.
+- Les images sont enregistrées en pleine taille dans `~/Pictures/image-maker` (ou dans `IMAGE_OUTPUT_DIR`).
+- Un fichier local peut servir de référence : `reference_images` (chemins ou URL) remplace `reference_image_urls`, et `output` n'existe pas.
+
+Si vous avez aussi ajouté le serveur distant comme connecteur sur claude.ai, désactivez-le dans Claude Code avec `/mcp` : les deux feraient double emploi.
+
+Il faut Node 20 ou plus récent, et 22.21 ou plus récent derrière un proxy, comme en session cloud. Après une modification de `src/`, lancez `npm run build:local` et commitez `plugin/server/image-maker.mjs`.
+
 ## Outils
 
 ### `generate_image`
@@ -61,11 +80,19 @@ Une combinaison que le modèle ne gère pas est refusée avant l'appel, avec la 
 | `bytedance-seed/seedream-5-5` | Stickers transparents, références multiples |
 | `meta/muse-image-2` | Le moins cher, 0,01 $ par image |
 
-Les fiches détaillées sont dans [`skills/references`](./skills/references/README.md).
+Les fiches techniques détaillées sont dans [`docs/openrouter`](./docs/openrouter/README.md).
 
 ### `get_image_result`
 
 Récupère pendant 24 heures le résultat d'une génération déjà lancée, sans rien refacturer. Claude s'en sert quand une génération dépasse le temps d'attente ou qu'un résultat s'est perdu.
+
+## Skill `image-artist`
+
+L'outil donne la main à Claude, la skill lui donne l'œil. [`plugin/skills/image-artist`](./plugin/skills/image-artist/SKILL.md) lui apprend à cadrer une demande, à choisir le modèle, à écrire le prompt que ce modèle attend, puis à critiquer le résultat avant de le livrer.
+
+Claude ne charge que la fiche du modèle retenu, dans [`references`](./plugin/skills/image-artist/references/README.md). Ces fiches parlent uniquement de prompt : les réglages et leurs limites restent validés par le serveur.
+
+Dans Claude Code, elle arrive avec le plugin `image-maker`. Sur claude.ai, importez le dossier `plugin/skills/image-artist` en ZIP depuis les paramètres des skills.
 
 ## Comment ça marche
 
