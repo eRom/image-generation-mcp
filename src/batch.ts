@@ -18,6 +18,8 @@ export interface Batch {
 }
 
 export interface GeneratedImage {
+  /** The same each time the result is read, unlike the signed URL. */
+  id?: string;
   url?: string;
   /** Set only when OpenRouter could not issue a URL. */
   base64?: string;
@@ -96,7 +98,7 @@ export async function check(client: OpenRouterClient, batch: Batch): Promise<Bat
     outcome: {
       output: batch.output,
       requested: batch.requested,
-      images: completed.flatMap(job => (job.urls ?? []).map(url => ({ url }))),
+      images: completed.flatMap(job => (job.urls ?? []).map((url, index) => ({ id: `${job.id}-${index + 1}`, url }))),
       expiresAt: earliest(completed),
       cost: totalCost(completed),
       errors: jobs.flatMap(job =>

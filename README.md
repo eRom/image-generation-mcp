@@ -32,6 +32,18 @@ claude mcp add --transport http image-generation https://image-generation-mcp.<v
   --header "Authorization: Bearer sk-or-..."
 ```
 
+### Version locale
+
+Le même serveur tourne aussi sur votre ordinateur, pour Claude Code et Claude Desktop. OpenRouter est alors appelé depuis votre propre connexion, les images sont enregistrées en pleine taille dans `~/Pictures/image-artist`, et un fichier local peut servir de référence.
+
+```bash
+npm install
+npm run build:local
+claude mcp add image-generation --env OPENROUTER_API_KEY=sk-or-... -- node "$PWD/dist/local.mjs"
+```
+
+`IMAGE_OUTPUT_DIR` change le dossier d'enregistrement. Dans cette version, `reference_images` (chemins ou URL) remplace `reference_image_urls`, et `output` n'existe pas.
+
 ## Outils
 
 ### `generate_image`

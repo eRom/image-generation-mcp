@@ -24,7 +24,7 @@ Charts and QR codes are a trap for every model: labels come out right, bar heigh
 
 ## Availability
 
-A model can be refused in some regions ("not available in your region", seen with Muse Image 2). Do not retry and do not look for a way around it: move to the next model in the table and tell the user.
+A model can be refused in some regions ("not available in your region", seen with Muse Image 2 through the remote server). Do not retry and do not look for a way around it: move to the next model in the table and tell the user.
 
 A credit refusal does not mean the account is empty. On small balances, OpenRouter holds the estimated cost of each request against only a fraction of the balance:
 

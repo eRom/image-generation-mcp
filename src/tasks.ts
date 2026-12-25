@@ -1,8 +1,8 @@
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { CreateTaskParams, DetailedTask, Task, TaskStore } from '@modelcontextprotocol/server/ext/tasks';
 
-import { type Batch, check, decodeTaskId, encodeTaskId } from './batch';
+import { type Batch, check, decodeTaskId, encodeTaskId, type Outcome } from './batch';
 import type { OpenRouterClient } from './openrouter';
-import { renderOutcome } from './render';
 
 /** OpenRouter forgets a job 24 hours after it completes. */
 export const TASK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -12,7 +12,7 @@ export const POLL_INTERVAL_MS = 2000;
 export class OpenRouterTaskStore implements TaskStore {
   constructor(
     private readonly client: OpenRouterClient,
-    private readonly images: ImagesBinding,
+    private readonly render: (outcome: Outcome) => Promise<CallToolResult>,
   ) {}
 
   async create({ context }: CreateTaskParams): Promise<Task> {
@@ -28,7 +28,7 @@ export class OpenRouterTaskStore implements TaskStore {
     if (!state.done) {
       return { ...task, status: 'working', statusMessage: state.total > 1 ? `${state.finished} of ${state.total} images done` : 'Generating' };
     }
-    return { ...task, status: 'completed', result: { ...(await renderOutcome(state.outcome, this.images)) } };
+    return { ...task, status: 'completed', result: { ...(await this.render(state.outcome)) } };
   }
 
   /** These tasks never ask for input. */

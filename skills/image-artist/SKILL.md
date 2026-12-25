@@ -61,11 +61,11 @@ An edit prompt is two sentences: what changes, named without ambiguity, then wha
 - One change per call. Chain them, passing the last good result as the next reference.
 - After a bad edit, start again from the last good image, never from the damaged one.
 - With several references, give each one a single role, and say what must not be taken from it.
-- Sources must be public HTTPS URLs. An image attached to the chat has none: say so and ask for a link. Links returned by `generate_image` work for 24 hours.
+- Pass sources the way the tool asks. If it takes `reference_images`, a file path works. If it takes `reference_image_urls`, only public HTTPS URLs do, and an image attached to the chat has none: say so and ask for a link. Links returned by `generate_image` work for 24 hours.
 
 ## 5. Look before you deliver
 
-Open the preview and check it as a demanding art director would, in this order: text letter by letter, hands and faces, whether the scene makes sense to someone who knows the trade (right tool, right gesture, right moment), what was asked and is missing, what is there and was not asked, then composition at the size of use. For an edit, compare with the source outside the edited area. When the preview is too small to judge fine print, say so.
+Open the preview, or the saved file when the tool returns a path, and check it as a demanding art director would, in this order: text letter by letter, hands and faces, whether the scene makes sense to someone who knows the trade (right tool, right gesture, right moment), what was asked and is missing, what is there and was not asked, then composition at the size of use. For an edit, compare with the source outside the edited area. When the preview is too small to judge fine print, say so.
 
 - **One local flaw**: fix it with an edit. Regenerating throws away what worked.
 - **Wrong idea or composition**: rewrite the prompt. The same prompt again only gives another draw.

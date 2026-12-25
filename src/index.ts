@@ -1,6 +1,7 @@
 import { createMcpHandler } from '@modelcontextprotocol/server';
 
 import { OpenRouterClient } from './openrouter';
+import { renderOutcome } from './render';
 import { createServer } from './server';
 
 export interface Env {
@@ -24,7 +25,7 @@ export default {
     }
     const client = new OpenRouterClient(apiKey, env.OPENROUTER_BASE_URL);
     // SSE sends headers and keep-alives at once, so clients don't time out while an image is made.
-    const handler = createMcpHandler(() => createServer({ client, images: env.IMAGES }), { responseMode: 'sse' });
+    const handler = createMcpHandler(() => createServer({ client, render: outcome => renderOutcome(outcome, env.IMAGES) }), { responseMode: 'sse' });
     return handler.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
