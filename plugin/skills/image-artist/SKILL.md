@@ -61,7 +61,7 @@ An edit prompt is two sentences: what changes, named without ambiguity, then wha
 - One change per call. Chain them, passing the last good result as the next reference.
 - After a bad edit, start again from the last good image, never from the damaged one.
 - With several references, give each one a single role, and say what must not be taken from it.
-- Pass sources the way the tool asks. If it takes `reference_images`, a file path works. If it takes `reference_image_urls`, only public HTTPS URLs do, and an image attached to the chat has none: say so and ask for a link. Links returned by `generate_image` work for 24 hours.
+- Pass sources the way the tool asks. If it takes `reference_images`, a file path works, and an image pasted in Claude Code already is a file: pass the path you were given for it, or look for it in the session's temporary folder. If it takes `reference_image_urls`, only public HTTPS URLs do, and an image attached to the chat has none: say so and ask for a link. Links returned by `generate_image` work for 24 hours.
 
 ## 5. Look before you deliver
 
