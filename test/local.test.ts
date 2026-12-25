@@ -14,7 +14,7 @@ const text = (result: any): string => result.content[0].text;
 
 let http: Server;
 let base: string;
-let submissions: { key?: string; body: any }[];
+let submissions: { path?: string; key?: string; body: any }[];
 let folder: string;
 let client: Client;
 
@@ -26,7 +26,8 @@ beforeAll(async () => {
     if (request.method === 'POST') {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk as Buffer);
-      submissions.push({ key: request.headers.authorization, body: JSON.parse(Buffer.concat(chunks).toString()) });
+      submissions.push({ path: request.url, key: request.headers.authorization, body: JSON.parse(Buffer.concat(chunks).toString()) });
+      if (request.url === '/images') return response.end(JSON.stringify({ data: [{ url: `${base}/file` }], usage: { cost: 0.01 } }));
       response.statusCode = 202;
       return response.end(JSON.stringify({ id: 'job-1', status: 'pending' }));
     }
@@ -37,17 +38,21 @@ beforeAll(async () => {
 });
 afterAll(() => http.close());
 
-beforeEach(async () => {
-  submissions = [];
-  folder = await mkdtemp(join(tmpdir(), 'image-artist-'));
+async function connect(keys: Record<string, string>) {
   client = new Client({ name: 'test', version: '1' });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
       args: ['plugin/server/image-maker.mjs'],
-      env: { OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE_URL: base, IMAGE_OUTPUT_DIR: join(folder, 'out') },
+      env: { ...keys, OPENROUTER_BASE_URL: base, IMAGE_OUTPUT_DIR: join(folder, 'out') },
     }),
   );
+}
+
+beforeEach(async () => {
+  submissions = [];
+  folder = await mkdtemp(join(tmpdir(), 'image-maker-'));
+  await connect({ OPENROUTER_API_KEY: 'sk-or-test' });
   return () => client.close();
 });
 
@@ -66,7 +71,10 @@ it('saves the original and does not duplicate it when the result is read again',
 it('sends a local image as a reference', async () => {
   const source = join(folder, 'photo.png');
   await writeFile(source, PNG);
-  await generate({ reference_images: [source] });
+  const result = await generate({ reference_images: [source] });
+  expect(text(result)).toMatch(/^Saved: .+\.png\nCost/);
+  // Jobs refuse large inline images: only the blocking endpoint is called, once.
+  expect(submissions.map(({ path }) => path)).toEqual(['/images']);
   expect(submissions[0]?.body.input_references[0].image_url.url).toBe(`data:image/png;base64,${PNG.toString('base64')}`);
 });
 
@@ -77,4 +85,14 @@ it('never sends a file that is not an image, nor spends anything on it', async (
   expect(result.isError).toBe(true);
   expect(text(result)).toContain('is not a PNG, JPEG, WebP or GIF image');
   expect(submissions).toHaveLength(0);
+});
+
+it.each([
+  { IMAGE_MAKER_API_KEY: 'sk-or-plugin', OPENROUTER_API_KEY: 'sk-or-shell', used: 'sk-or-plugin' },
+  { IMAGE_MAKER_API_KEY: '', OPENROUTER_API_KEY: 'sk-or-shell', used: 'sk-or-shell' },
+])('uses the plugin key first, then the environment ($used)', async ({ used, ...keys }) => {
+  await client.close();
+  await connect(keys);
+  await generate();
+  expect(submissions[0]?.key).toBe(`Bearer ${used}`);
 });

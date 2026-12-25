@@ -18851,8 +18851,8 @@ var OpenRouterError = class extends Error {
   403: "The OpenRouter API key is disabled or has reached its spending limit.",
   429: "OpenRouter is rate limiting this key. Wait a moment before retrying."
 }, OpenRouterClient = class {
-  constructor(apiKey, baseUrl = "https://openrouter.ai/api/v1") {
-    this.apiKey = apiKey;
+  constructor(apiKey2, baseUrl = "https://openrouter.ai/api/v1") {
+    this.apiKey = apiKey2;
     this.baseUrl = baseUrl;
   }
   apiKey;
@@ -19107,11 +19107,15 @@ function decodeTaskId(taskId) {
   }
 }
 async function start(client2, requests, requested, output) {
+  if (requests.some(hasInlineImage)) return generateNow(client2, requests, requested, output);
   let settled = await Promise.allSettled(requests.map((request) => client2.submitJob(request))), jobIds = settled.flatMap((result) => result.status === "fulfilled" ? [result.value.id] : []);
   if (jobIds.length > 0) return { createdAt: Date.now(), output, requested, jobIds };
   let { reason } = settled[0];
   if (!(reason instanceof OpenRouterError && reason.status === 400)) throw reason;
   return generateNow(client2, requests, requested, output);
+}
+function hasInlineImage(request) {
+  return (request.input_references ?? []).some(({ image_url }) => image_url.url.startsWith("data:"));
 }
 async function generateNow(client2, requests, requested, output) {
   let settled = await Promise.allSettled(requests.map((request) => client2.generate(request))), responses = settled.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
@@ -19145,7 +19149,7 @@ async function check(client2, batch) {
   };
 }
 function errorText(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
+  return error2 instanceof Error ? error2.cause instanceof Error && error2.cause.message ? `${error2.message}: ${error2.cause.message}` : error2.message : String(error2);
 }
 function earliest(items) {
   let values = items.flatMap((item) => item.expires_at ?? []);
@@ -19296,7 +19300,7 @@ function sleep2(ms, signal) {
 }
 
 // src/local.ts
-var directory = process.env.IMAGE_OUTPUT_DIR || join2(homedir2(), "Pictures", "image-maker"), client = new OpenRouterClient(process.env.OPENROUTER_API_KEY ?? "", process.env.OPENROUTER_BASE_URL);
+var directory = process.env.IMAGE_OUTPUT_DIR || join2(homedir2(), "Pictures", "image-maker"), apiKey = process.env.IMAGE_MAKER_API_KEY || process.env.OPENROUTER_API_KEY || "", client = new OpenRouterClient(apiKey, process.env.OPENROUTER_BASE_URL);
 serveStdio(() => createServer({ client, readReference, render: (outcome) => saveOutcome(outcome, directory) }));
 /*! Bundled license information:
 

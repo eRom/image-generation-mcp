@@ -42,13 +42,14 @@ Pour Claude Code, le plus simple est le plugin : il réunit la skill et une vers
 ```
 
 - Claude Code demande la clé OpenRouter à l'installation et la garde dans son magasin d'identifiants, jamais dans ce dépôt.
+- Dans une session cloud, il n'y a pas de question : définissez `OPENROUTER_API_KEY` dans l'environnement. Avec un secret réseau pour `openrouter.ai`, une valeur factice suffit. Le réseau doit autoriser `openrouter.ai`.
 - OpenRouter est appelé depuis votre propre connexion. Certains modèles, comme Muse Image 2, sont refusés au serveur distant.
 - Les images sont enregistrées en pleine taille dans `~/Pictures/image-maker` (ou dans `IMAGE_OUTPUT_DIR`).
 - Un fichier local peut servir de référence : `reference_images` (chemins ou URL) remplace `reference_image_urls`, et `output` n'existe pas.
 
 Si vous avez aussi ajouté le serveur distant comme connecteur sur claude.ai, désactivez-le dans Claude Code avec `/mcp` : les deux feraient double emploi.
 
-Il faut Node 20 ou plus récent. Après une modification de `src/`, lancez `npm run build:local` et commitez `plugin/server/image-maker.mjs`.
+Il faut Node 20 ou plus récent, et 22.21 ou plus récent derrière un proxy, comme en session cloud. Après une modification de `src/`, lancez `npm run build:local` et commitez `plugin/server/image-maker.mjs`.
 
 ## Outils
 

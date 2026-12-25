@@ -60,6 +60,9 @@ export function decodeTaskId(taskId: string): Batch | undefined {
 
 /** Starts the work: background jobs when the account allows them, the blocking endpoint otherwise. */
 export async function start(client: OpenRouterClient, requests: ImageRequest[], requested: number, output: OutputMode): Promise<Batch | Outcome> {
+  // Jobs refuse large inline images, so these would be uploaded twice.
+  if (requests.some(hasInlineImage)) return generateNow(client, requests, requested, output);
+
   const settled = await Promise.allSettled(requests.map(request => client.submitJob(request)));
   const jobIds = settled.flatMap(result => (result.status === 'fulfilled' ? [result.value.id] : []));
   if (jobIds.length > 0) return { createdAt: Date.now(), output, requested, jobIds };
@@ -69,6 +72,11 @@ export async function start(client: OpenRouterClient, requests: ImageRequest[], 
   // A request that is invalid for another reason gets its own 400 below, at no cost.
   if (!(reason instanceof OpenRouterError && reason.status === 400)) throw reason;
   return generateNow(client, requests, requested, output);
+}
+
+function hasInlineImage(request: ImageRequest): boolean {
+  const references = (request.input_references ?? []) as { image_url: { url: string } }[];
+  return references.some(({ image_url }) => image_url.url.startsWith('data:'));
 }
 
 async function generateNow(client: OpenRouterClient, requests: ImageRequest[], requested: number, output: OutputMode): Promise<Outcome> {
@@ -109,7 +117,9 @@ export async function check(client: OpenRouterClient, batch: Batch): Promise<Bat
 }
 
 export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (!(error instanceof Error)) return String(error);
+  // fetch only says "fetch failed": the reason, such as a blocked host, is in the cause.
+  return error.cause instanceof Error && error.cause.message ? `${error.message}: ${error.cause.message}` : error.message;
 }
 
 function earliest(items: { expires_at?: number }[]): number | undefined {
