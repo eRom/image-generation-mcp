@@ -60,23 +60,16 @@ export function decodeTaskId(taskId: string): Batch | undefined {
 
 /** Starts the work: background jobs when the account allows them, the blocking endpoint otherwise. */
 export async function start(client: OpenRouterClient, requests: ImageRequest[], requested: number, output: OutputMode): Promise<Batch | Outcome> {
-  // Jobs refuse large inline images, so these would be uploaded twice.
-  if (requests.some(hasInlineImage)) return generateNow(client, requests, requested, output);
-
   const settled = await Promise.allSettled(requests.map(request => client.submitJob(request)));
   const jobIds = settled.flatMap(result => (result.status === 'fulfilled' ? [result.value.id] : []));
   if (jobIds.length > 0) return { createdAt: Date.now(), output, requested, jobIds };
 
   const { reason } = settled[0] as PromiseRejectedResult;
-  // Jobs answer 400 to accounts with zero data retention or without stored image URLs.
+  // Jobs answer 400 to accounts with zero data retention or without stored image URLs, and to large inline images.
+  // Inline images still try jobs first: some megabytes do pass, and a job can be read again after a cut.
   // A request that is invalid for another reason gets its own 400 below, at no cost.
   if (!(reason instanceof OpenRouterError && reason.status === 400)) throw reason;
   return generateNow(client, requests, requested, output);
-}
-
-function hasInlineImage(request: ImageRequest): boolean {
-  const references = (request.input_references ?? []) as { image_url: { url: string } }[];
-  return references.some(({ image_url }) => image_url.url.startsWith('data:'));
 }
 
 async function generateNow(client: OpenRouterClient, requests: ImageRequest[], requested: number, output: OutputMode): Promise<Outcome> {

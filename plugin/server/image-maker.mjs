@@ -19107,15 +19107,11 @@ function decodeTaskId(taskId) {
   }
 }
 async function start(client2, requests, requested, output) {
-  if (requests.some(hasInlineImage)) return generateNow(client2, requests, requested, output);
   let settled = await Promise.allSettled(requests.map((request) => client2.submitJob(request))), jobIds = settled.flatMap((result) => result.status === "fulfilled" ? [result.value.id] : []);
   if (jobIds.length > 0) return { createdAt: Date.now(), output, requested, jobIds };
   let { reason } = settled[0];
   if (!(reason instanceof OpenRouterError && reason.status === 400)) throw reason;
   return generateNow(client2, requests, requested, output);
-}
-function hasInlineImage(request) {
-  return (request.input_references ?? []).some(({ image_url }) => image_url.url.startsWith("data:"));
 }
 async function generateNow(client2, requests, requested, output) {
   let settled = await Promise.allSettled(requests.map((request) => client2.generate(request))), responses = settled.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);

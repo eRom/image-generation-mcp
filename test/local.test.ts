@@ -26,7 +26,12 @@ beforeAll(async () => {
     if (request.method === 'POST') {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk as Buffer);
-      submissions.push({ path: request.url, key: request.headers.authorization, body: JSON.parse(Buffer.concat(chunks).toString()) });
+      const body = Buffer.concat(chunks);
+      submissions.push({ path: request.url, key: request.headers.authorization, body: JSON.parse(body.toString()) });
+      if (request.url === '/images/jobs' && body.length > 1_000_000) {
+        response.statusCode = 400;
+        return response.end(JSON.stringify({ error: { message: 'Input image too large' } }));
+      }
       if (request.url === '/images') return response.end(JSON.stringify({ data: [{ url: `${base}/file` }], usage: { cost: 0.01 } }));
       response.statusCode = 202;
       return response.end(JSON.stringify({ id: 'job-1', status: 'pending' }));
@@ -71,11 +76,16 @@ it('saves the original and does not duplicate it when the result is read again',
 it('sends a local image as a reference', async () => {
   const source = join(folder, 'photo.png');
   await writeFile(source, PNG);
-  const result = await generate({ reference_images: [source] });
-  expect(text(result)).toMatch(/^Saved: .+\.png\nCost/);
-  // Jobs refuse large inline images: only the blocking endpoint is called, once.
-  expect(submissions.map(({ path }) => path)).toEqual(['/images']);
+  await generate({ reference_images: [source] });
+  expect(submissions.map(({ path }) => path)).toEqual(['/images/jobs']);
   expect(submissions[0]?.body.input_references[0].image_url.url).toBe(`data:image/png;base64,${PNG.toString('base64')}`);
+});
+
+it('sends a local image again without a job when it is too large for one', async () => {
+  const source = join(folder, 'photo.png');
+  await writeFile(source, Buffer.concat([PNG, Buffer.alloc(1_000_000)]));
+  expect(text(await generate({ reference_images: [source] }))).toMatch(/^Saved: .+\.png\nCost/);
+  expect(submissions.map(({ path }) => path)).toEqual(['/images/jobs', '/images']);
 });
 
 it('never sends a file that is not an image, nor spends anything on it', async () => {
