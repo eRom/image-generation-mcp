@@ -44,7 +44,7 @@ beforeEach(async () => {
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: ['dist/local.mjs'],
+      args: ['plugin/server/image-maker.mjs'],
       env: { OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE_URL: base, IMAGE_OUTPUT_DIR: join(folder, 'out') },
     }),
   );

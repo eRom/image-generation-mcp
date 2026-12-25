@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "build:local": "esbuild src/local.ts --bundle --platform=node --target=node20 --format=esm --minify-syntax --outfile=dist/local.mjs",
+    "build:local": "esbuild src/local.ts --bundle --platform=node --target=node20 --format=esm --minify-syntax --outfile=plugin/server/image-maker.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

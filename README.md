@@ -32,17 +32,23 @@ claude mcp add --transport http image-generation https://image-generation-mcp.<v
   --header "Authorization: Bearer sk-or-..."
 ```
 
-### Version locale
+## Plugin `image-maker`
 
-Le même serveur tourne aussi sur votre ordinateur, pour Claude Code et Claude Desktop. OpenRouter est alors appelé depuis votre propre connexion, les images sont enregistrées en pleine taille dans `~/Pictures/image-artist`, et un fichier local peut servir de référence.
+Pour Claude Code, le plus simple est le plugin : il réunit la skill et une version locale du serveur.
 
-```bash
-npm install
-npm run build:local
-claude mcp add image-generation --env OPENROUTER_API_KEY=sk-or-... -- node "$PWD/dist/local.mjs"
+```
+/plugin marketplace add eRom/erom-marketplace
+/plugin install image-maker@erom-marketplace
 ```
 
-`IMAGE_OUTPUT_DIR` change le dossier d'enregistrement. Dans cette version, `reference_images` (chemins ou URL) remplace `reference_image_urls`, et `output` n'existe pas.
+- Claude Code demande la clé OpenRouter à l'installation et la garde dans son magasin d'identifiants, jamais dans ce dépôt.
+- OpenRouter est appelé depuis votre propre connexion. Certains modèles, comme Muse Image 2, sont refusés au serveur distant.
+- Les images sont enregistrées en pleine taille dans `~/Pictures/image-maker` (ou dans `IMAGE_OUTPUT_DIR`).
+- Un fichier local peut servir de référence : `reference_images` (chemins ou URL) remplace `reference_image_urls`, et `output` n'existe pas.
+
+Si vous avez aussi ajouté le serveur distant comme connecteur sur claude.ai, désactivez-le dans Claude Code avec `/mcp` : les deux feraient double emploi.
+
+Il faut Node 20 ou plus récent. Après une modification de `src/`, lancez `npm run build:local` et commitez `plugin/server/image-maker.mjs`.
 
 ## Outils
 
@@ -81,11 +87,11 @@ Récupère pendant 24 heures le résultat d'une génération déjà lancée, san
 
 ## Skill `image-artist`
 
-L'outil donne la main à Claude, la skill lui donne l'œil. [`skills/image-artist`](./skills/image-artist/SKILL.md) lui apprend à cadrer une demande, à choisir le modèle, à écrire le prompt que ce modèle attend, puis à critiquer le résultat avant de le livrer.
+L'outil donne la main à Claude, la skill lui donne l'œil. [`plugin/skills/image-artist`](./plugin/skills/image-artist/SKILL.md) lui apprend à cadrer une demande, à choisir le modèle, à écrire le prompt que ce modèle attend, puis à critiquer le résultat avant de le livrer.
 
-Claude ne charge que la fiche du modèle retenu, dans [`references`](./skills/image-artist/references/README.md). Ces fiches parlent uniquement de prompt : les réglages et leurs limites restent validés par le serveur.
+Claude ne charge que la fiche du modèle retenu, dans [`references`](./plugin/skills/image-artist/references/README.md). Ces fiches parlent uniquement de prompt : les réglages et leurs limites restent validés par le serveur.
 
-Pour l'installer dans Claude Code, copiez le dossier `skills/image-artist` dans `~/.claude/skills/`. Sur claude.ai, importez-le en ZIP depuis les paramètres des skills.
+Dans Claude Code, elle arrive avec le plugin `image-maker`. Sur claude.ai, importez le dossier `plugin/skills/image-artist` en ZIP depuis les paramètres des skills.
 
 ## Comment ça marche
 
