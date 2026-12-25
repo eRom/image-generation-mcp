@@ -1,5 +1,5 @@
 /**
- * What each model accepts, transcribed from skills/references/*.md.
+ * What each model accepts, transcribed from docs/openrouter/*.md.
  * Requests are checked here because OpenRouter silently ignores some unsupported
  * parameters (the caller would pay for the wrong image) and answers 400 to others.
  */
