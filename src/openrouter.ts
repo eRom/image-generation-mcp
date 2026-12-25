@@ -26,7 +26,7 @@ export class OpenRouterError extends Error {
 
 const HINTS: Record<number, string> = {
   401: 'The OpenRouter API key sent by this connector is missing or invalid.',
-  402: 'The OpenRouter account is out of credits: https://openrouter.ai/credits',
+  402: 'The balance may still be positive: OpenRouter holds the estimated cost of each request against part of it. Wait for running images to finish, try a cheaper model, or check https://openrouter.ai/credits',
   403: 'The OpenRouter API key is disabled or has reached its spending limit.',
   429: 'OpenRouter is rate limiting this key. Wait a moment before retrying.',
 };

@@ -201,7 +201,7 @@ describe('failures', () => {
     const { client } = await connect();
     const result = await client.callTool(generate());
     expect(result.isError).toBe(true);
-    expect(text(result)).toContain('out of credits');
+    expect(text(result)).toContain('balance may still be positive');
     expect(openRouter.calls).toHaveLength(1);
   });
 

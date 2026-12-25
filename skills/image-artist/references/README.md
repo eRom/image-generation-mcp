@@ -26,7 +26,10 @@ Charts and QR codes are a trap for every model: labels come out right, bar heigh
 
 A model can be refused in some regions ("not available in your region", seen with Muse Image 2). Do not retry and do not look for a way around it: move to the next model in the table and tell the user.
 
-OpenRouter reserves the maximum cost of every running call. When credits are low, several calls in parallel get refused where one at a time would pass. If a single call is refused, stop and ask the user to top up.
+A credit refusal does not mean the account is empty. On small balances, OpenRouter holds the estimated cost of each request against only a fraction of the balance:
+
+- "given your current in-flight requests": too many calls at once. Let them finish, then retry one at a time.
+- "maximum cost exceeds your available credits": this one request is estimated above that fraction. Retrying changes nothing. Use the next model in the table, and tell the user what the message said. Never announce that credits are exhausted: only the user can see the balance.
 
 ## Sources and upkeep
 
