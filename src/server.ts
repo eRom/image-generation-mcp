@@ -1,0 +1,136 @@
+import { type CallToolResult, McpServer, type ServerContext } from '@modelcontextprotocol/server';
+import { declaresTasksExtension, TasksExtension } from '@modelcontextprotocol/server/ext/tasks';
+import * as z from 'zod/v4';
+
+import { type Batch, check, decodeTaskId, encodeTaskId, errorText, start } from './batch';
+import { BACKGROUNDS, buildRequests, DEFAULT_MODEL, FORMATS, MAX_IMAGES, MODEL_IDS, QUALITIES, RESOLUTIONS } from './models';
+import type { OpenRouterClient } from './openrouter';
+import { renderOutcome, toolError } from './render';
+import { OpenRouterTaskStore } from './tasks';
+
+/** Claude gives up on a tool call after 240 seconds; answer before that. */
+const DEFAULT_WAIT_MS = 200_000;
+
+const GENERATE_DESCRIPTION = `Generate or edit images from a text prompt and optional reference image URLs. Returns full-size download links that expire after 24 hours, plus inline previews unless output is "url".
+
+To edit an image, pass its URL in reference_image_urls and describe the change. The links returned here work as references, so results can be refined step by step.
+
+Models:
+- google/gemini-nano-banana-3 (default): best all-rounder, up to 8K, real transparency, ~$0.03
+- openai/gpt-image-2.6-sunburst: dense layouts and long or precise text, slow (~35 s), ~$0.05-0.21
+- openai/gpt-image-2.6-flare: same controls as Sunburst, ~4x faster
+- microsoft/mai-image-2.7: precise edits that keep the rest of the image intact, ~$0.035
+- black-forest-labs/flux-3-1-image: fastest (~6 s), up to 4K, from ~$0.015
+- bytedance-seed/seedream-5-5: transparent stickers and multi-reference edits, ~$0.02-0.08
+- meta/muse-image-2: cheapest, $0.01 at any size, good for drafts and variations
+
+Each image is billed to the user's OpenRouter account. n above 1 needs a client that supports MCP Tasks.`;
+
+const generateInput = z.object({
+  prompt: z.string().trim().min(1).describe('What to create, or what to change in the reference images'),
+  model: z.enum(MODEL_IDS).default(DEFAULT_MODEL),
+  reference_image_urls: z
+    .array(z.url({ protocol: /^https$/ }))
+    .max(16)
+    .optional()
+    .describe('Public HTTPS URLs of images to edit or draw from. Maximum per model: GPT Image 16, Nano Banana 14, MAI 5, others 10'),
+  aspect_ratio: z
+    .string()
+    .regex(/^(auto|\d+(\.\d+)?:\d+(\.\d+)?)$/)
+    .optional()
+    .describe('Such as 1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16 (all models) or 21:9 (all but MAI)'),
+  resolution: z.enum(RESOLUTIONS).optional().describe('1K and 2K work on every model except MAI, which has no such setting. 4K: not Seedream. 8K: Nano Banana only'),
+  quality: z.enum(QUALITIES).optional().describe('GPT Image: any value. FLUX: low (fast) or high. Not available on other models'),
+  background: z.enum(BACKGROUNDS).optional().describe('transparent is not available on FLUX and Muse'),
+  output_format: z.enum(FORMATS).optional().describe('Nano Banana and MAI always return PNG'),
+  n: z.number().int().min(1).max(MAX_IMAGES).default(1).describe('Number of variations. Above 1 only when the client supports MCP Tasks'),
+  output: z.enum(['image', 'url']).default('image').describe('image: inline previews and links. url: links only'),
+});
+
+export interface ServerDeps {
+  client: OpenRouterClient;
+  images: ImagesBinding;
+  waitMs?: number;
+}
+
+export function createServer({ client, images, waitMs = DEFAULT_WAIT_MS }: ServerDeps): McpServer {
+  const tasks = new TasksExtension(new OpenRouterTaskStore(client, images));
+  const server = new McpServer({ name: 'image-generation', title: 'Image Generation', version: '0.1.0' }, { extensions: [tasks] });
+
+  server.registerTool(
+    'generate_image',
+    {
+      title: 'Generate or edit images',
+      description: GENERATE_DESCRIPTION,
+      inputSchema: generateInput,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ output, ...input }, ctx): Promise<CallToolResult> => {
+      const canUseTask = declaresTasksExtension(ctx);
+      if (input.n > 1 && !canUseTask) {
+        return toolError('This client does not support MCP Tasks here, so only n=1 is available. Call the tool again with n=1, once per image.');
+      }
+      try {
+        const started = await start(client, buildRequests(input), input.n, output);
+        if ('images' in started) return await renderOutcome(started, images);
+        if (canUseTask) return await tasks.create(ctx, { context: { batch: started } });
+        return await waitForResult(started, ctx);
+      } catch (error) {
+        return toolError(errorText(error));
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_image_result',
+    {
+      title: 'Get an image result',
+      description:
+        'Fetch the result of an earlier generate_image call by its task id, when that call reported it was still running or its result was lost. Never starts or bills a generation. Works for 24 hours.',
+      inputSchema: z.object({ task_id: z.string().min(1).max(1024) }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ task_id }, ctx): Promise<CallToolResult> => {
+      const batch = decodeTaskId(task_id);
+      if (!batch) return toolError('This is not a task id from generate_image.');
+      try {
+        return await waitForResult(batch, ctx);
+      } catch (error) {
+        return toolError(errorText(error));
+      }
+    },
+  );
+
+  async function waitForResult(batch: Batch, ctx: ServerContext): Promise<CallToolResult> {
+    const deadline = Date.now() + waitMs;
+    // A Worker on the free plan may make 50 outgoing requests per call; previews need a few.
+    let checksLeft = Math.floor(40 / batch.jobIds.length);
+    for (let delay = 2000; ; delay = Math.min(delay + 1000, 8000)) {
+      const state = await check(client, batch);
+      if (!state) return toolError('OpenRouter no longer has this result. Results are kept for 24 hours.');
+      if (state.done) return renderOutcome(state.outcome, images);
+      if (--checksLeft === 0 || Date.now() + delay > deadline) {
+        const taskId = encodeTaskId(batch);
+        return { content: [{ type: 'text', text: `Still generating. Do not start again: call get_image_result with task_id "${taskId}" to collect the image.` }] };
+      }
+      await sleep(delay, ctx.mcpReq.signal);
+    }
+  }
+
+  return server;
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error('Request cancelled.'));
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('Request cancelled.'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
