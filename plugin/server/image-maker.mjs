@@ -18874,6 +18874,11 @@ var OpenRouterError = class extends Error {
   generate(request) {
     return this.call("/images", { ...request, response_format: "url" });
   }
+  /** The user who created the key: it stays the same when they replace the key. */
+  async keyOwner() {
+    let { data } = await this.call("/key");
+    return data.creator_user_id ?? void 0;
+  }
   async call(path, body) {
     let response = await fetch(this.baseUrl + path, {
       method: body === void 0 ? "GET" : "POST",
@@ -19196,7 +19201,9 @@ function describe2(taskId, batch) {
 // src/server.ts
 var DEFAULT_WAIT_MS = 2e5, REMOTE_INTRO = `Generate or edit images from a text prompt and optional reference image URLs. Returns full-size download links that expire after 24 hours, plus inline previews unless output is "url".
 
-To edit an image, pass its URL in reference_image_urls and describe the change. The links returned here work as references, so results can be refined step by step.`, LOCAL_INTRO = `Generate or edit images from a text prompt and optional reference images. Saves the full-size files on this computer and returns their paths: open them to see the result.
+To edit an image, pass its URL in reference_image_urls and describe the change. The links returned here work as references, so results can be refined step by step.`, PHOTOS_INTRO = `
+
+A photo attached to the conversation cannot be passed here, even though you can see it. Call request_photos so the user can hand it over.`, LOCAL_INTRO = `Generate or edit images from a text prompt and optional reference images. Saves the full-size files on this computer and returns their paths: open them to see the result.
 
 To edit an image, pass its path or URL in reference_images and describe the change. The files saved here work as references, so results can be refined step by step.`, MODEL_GUIDE = `
 Models:
@@ -19225,7 +19232,7 @@ Each image is billed to the user's OpenRouter account. n above 1 needs a client 
   ...generateFields,
   reference_images: array(string2().min(1)).max(16).optional().describe(`Absolute paths or public HTTPS URLs of images to edit or draw from. ${REFERENCE_LIMITS}`)
 });
-function createServer({ client: client2, render, readReference: readReference2, waitMs = DEFAULT_WAIT_MS }) {
+function createServer({ client: client2, render, readReference: readReference2, photos, waitMs = DEFAULT_WAIT_MS }) {
   let tasks = new TasksExtension(new OpenRouterTaskStore(client2, render)), server = new McpServer({ name: "image-generation", title: "Image Generation", version: "0.1.0" }, { extensions: [tasks] }), generateTool = {
     title: "Generate or edit images",
     annotations: { readOnlyHint: !1, destructiveHint: !1, idempotentHint: !1, openWorldHint: !0 }
@@ -19237,9 +19244,36 @@ ${MODEL_GUIDE}`, inputSchema: localInput },
     ({ reference_images = [], ...input }, ctx) => generate(async () => ({ ...input, reference_image_urls: await Promise.all(reference_images.map(readReference2)) }), input.n, "url", ctx)
   ) : server.registerTool(
     "generate_image",
-    { ...generateTool, description: `${REMOTE_INTRO}
+    { ...generateTool, description: `${REMOTE_INTRO}${photos ? PHOTOS_INTRO : ""}
 ${MODEL_GUIDE}`, inputSchema: remoteInput },
-    ({ output, ...input }, ctx) => generate(async () => input, input.n, output, ctx)
+    ({ output, ...input }, ctx) => generate(async () => ({ ...input, reference_image_urls: await expandDrops(input.reference_image_urls) }), input.n, output, ctx)
+  );
+  async function expandDrops(urls = []) {
+    return photos ? photos.drops.expand(urls) : urls;
+  }
+  photos && server.registerTool(
+    "request_photos",
+    {
+      title: "Ask the user for photos",
+      description: "Get a private page where the user adds one or more of their own photos, to edit them or use them as references with generate_image. Needed for any image attached to the conversation: attachments never reach this server. Free. Not needed for images that already have a public URL, including the links generate_image returns.",
+      inputSchema: object({}),
+      annotations: { readOnlyHint: !1, destructiveHint: !1, idempotentHint: !1, openWorldHint: !1 }
+    },
+    async () => {
+      try {
+        if (await client2.keyOwner() !== photos.owner) return toolError("Only the owner of this server can add photos. Use images that have a public URL.");
+        let { pageUrl, referenceUrl } = await photos.drops.create();
+        return { content: [{ type: "text", text: [
+          `Give the user this link: ${pageUrl}`,
+          "They add their photos there within 15 minutes, then come back and say so. End your turn and wait for them.",
+          `Then call generate_image with reference_image_urls ["${referenceUrl}"]. That one URL stands for every photo on the page, in the order they were added.`,
+          "The photos are deleted within 2 hours. Do not show the second URL to the user."
+        ].join(`
+`) }] };
+      } catch (error2) {
+        return toolError(errorText(error2));
+      }
+    }
   );
   async function generate(readInput, n, output, ctx) {
     let canUseTask = declaresTasksExtension(ctx);

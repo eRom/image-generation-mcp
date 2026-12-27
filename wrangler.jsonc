@@ -4,5 +4,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
   "compatibility_flags": ["nodejs_compat"],
-  "images": { "binding": "IMAGES" }
+  "images": { "binding": "IMAGES" },
+  // The /drop page, where the user hands over photos.
+  "assets": { "directory": "public" },
+  "r2_buckets": [{ "binding": "DROPS", "bucket_name": "image-generation-drops" }],
+  // Deletes the photos that are over an hour old.
+  "triggers": { "crons": ["0 * * * *"] }
 }

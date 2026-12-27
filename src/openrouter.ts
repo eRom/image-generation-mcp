@@ -57,6 +57,12 @@ export class OpenRouterClient {
     return this.call<SyncImages>('/images', { ...request, response_format: 'url' });
   }
 
+  /** The user who created the key: it stays the same when they replace the key. */
+  async keyOwner(): Promise<string | undefined> {
+    const { data } = await this.call<{ data: { creator_user_id?: string | null } }>('/key');
+    return data.creator_user_id ?? undefined;
+  }
+
   private async call<T>(path: string, body?: unknown): Promise<T> {
     const response = await fetch(this.baseUrl + path, {
       method: body === undefined ? 'GET' : 'POST',

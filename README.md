@@ -5,7 +5,8 @@ Un serveur MCP distant qui génère et modifie des images depuis Claude (claude.
 - **Génération et édition** : un prompt, et jusqu'à 16 URL d'images de référence selon le modèle.
 - **Deux formes de résultat** : des liens signés en pleine taille, valables 24 heures, et des aperçus intégrés à la conversation.
 - **MCP Tasks** : la génération tourne en arrière-plan, Claude continue de travailler. `n` va de 1 à 4 dans ce mode.
-- **Aucun secret, aucune base de données** : chaque utilisateur envoie sa propre clé OpenRouter, le serveur ne stocke rien.
+- **Vos propres photos** : une page privée où les coller depuis le chat, effacées en 2 heures au plus.
+- **Aucune clé, aucune base de données** : chaque utilisateur envoie sa propre clé OpenRouter, le serveur n'en garde aucune.
 
 ## Déployer
 
@@ -14,8 +15,18 @@ Il faut un compte Cloudflare (l'offre gratuite suffit) et Node 22 ou plus récen
 ```bash
 npm install
 npx wrangler login
+npx wrangler r2 bucket create image-generation-drops
 npm run deploy
+npx wrangler secret put DROP_OWNER
 ```
+
+`DROP_OWNER` réserve la page de dépôt à votre compte OpenRouter. C'est le champ `creator_user_id` de cette réponse, qui reste le même quand vous changez de clé :
+
+```bash
+curl https://openrouter.ai/api/v1/key -H "Authorization: Bearer sk-or-..."
+```
+
+Sans `DROP_OWNER`, tout le reste fonctionne et `request_photos` n'est pas proposé.
 
 La commande affiche l'adresse du serveur. L'URL à donner à Claude est `https://image-generation-mcp.<votre-sous-domaine>.workers.dev/mcp`.
 
@@ -82,6 +93,15 @@ Une combinaison que le modèle ne gère pas est refusée avant l'appel, avec la 
 
 Les fiches techniques détaillées sont dans [`docs/openrouter`](./docs/openrouter/README.md).
 
+### `request_photos`
+
+Une image jointe à la conversation n'arrive jamais jusqu'à un connecteur. Cet outil donne donc un lien vers une page où coller, déposer ou choisir jusqu'à 10 photos. Une fois les photos envoyées, dites-le à Claude : il les passe à `generate_image`.
+
+- Le lien accepte des photos pendant 15 minutes. Les photos restent lisibles 1 heure, puis un nettoyage horaire les efface.
+- Chaque photo est convertie (le HEIC de l'iPhone devient du JPEG) et réduite à 4096 pixels au plus. Sa position GPS est retirée.
+- 20 Mo au plus par photo.
+- Une photo n'est lisible que par son adresse, impossible à deviner, transmise à OpenRouter. Cette adresse ne permet ni d'ajouter ni de retirer des photos.
+
 ### `get_image_result`
 
 Récupère pendant 24 heures le résultat d'une génération déjà lancée, sans rien refacturer. Claude s'en sert quand une génération dépasse le temps d'attente ou qu'un résultat s'est perdu.
@@ -106,7 +126,7 @@ Chaque appel lance un job asynchrone chez OpenRouter. L'identifiant de la tâche
 
 - Annuler une tâche n'arrête pas la génération : OpenRouter ne le permet pas, l'image reste facturée.
 - Avec la rétention zéro (ZDR) activée sur le compte OpenRouter, il n'y a pas de lien signé. Seul l'aperçu est rendu.
-- Une image jointe à la conversation n'a pas d'URL publique, elle ne peut donc pas servir de référence.
+- Une image jointe à la conversation ne peut pas servir de référence directement : il faut passer par la page de `request_photos`.
 - Les masques, boîtes englobantes, calques et GIF animés décrits dans les fiches ne sont pas exposés.
 
 ## Développer
