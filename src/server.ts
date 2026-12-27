@@ -4,6 +4,7 @@ import * as z from 'zod/v4';
 
 import { type Batch, check, decodeTaskId, encodeTaskId, errorText, type Outcome, type OutputMode, start } from './batch';
 import { BACKGROUNDS, buildRequests, DEFAULT_MODEL, FORMATS, type GenerateInput, MAX_IMAGES, MODEL_IDS, QUALITIES, RESOLUTIONS } from './models';
+import type { Drops } from './drops';
 import type { OpenRouterClient } from './openrouter';
 import { toolError } from './render';
 import { OpenRouterTaskStore } from './tasks';
@@ -14,6 +15,10 @@ const DEFAULT_WAIT_MS = 200_000;
 const REMOTE_INTRO = `Generate or edit images from a text prompt and optional reference image URLs. Returns full-size download links that expire after 24 hours, plus inline previews unless output is "url".
 
 To edit an image, pass its URL in reference_image_urls and describe the change. The links returned here work as references, so results can be refined step by step.`;
+
+const PHOTOS_INTRO = `
+
+A photo attached to the conversation cannot be passed here, even though you can see it. Call request_photos so the user can hand it over.`;
 
 const LOCAL_INTRO = `Generate or edit images from a text prompt and optional reference images. Saves the full-size files on this computer and returns their paths: open them to see the result.
 
@@ -72,10 +77,12 @@ export interface ServerDeps {
   render: (outcome: Outcome) => Promise<CallToolResult>;
   /** Set when the server runs on the user's computer: turns a path or URL into what OpenRouter accepts. */
   readReference?: (reference: string) => Promise<string>;
+  /** Set when the server keeps photos for a while: lets `owner` hand over photos on a web page. */
+  photos?: { drops: Drops; owner: string };
   waitMs?: number;
 }
 
-export function createServer({ client, render, readReference, waitMs = DEFAULT_WAIT_MS }: ServerDeps): McpServer {
+export function createServer({ client, render, readReference, photos, waitMs = DEFAULT_WAIT_MS }: ServerDeps): McpServer {
   const tasks = new TasksExtension(new OpenRouterTaskStore(client, render));
   const server = new McpServer({ name: 'image-generation', title: 'Image Generation', version: '0.1.0' }, { extensions: [tasks] });
 
@@ -93,8 +100,41 @@ export function createServer({ client, render, readReference, waitMs = DEFAULT_W
   } else {
     server.registerTool(
       'generate_image',
-      { ...generateTool, description: `${REMOTE_INTRO}\n${MODEL_GUIDE}`, inputSchema: remoteInput },
-      ({ output, ...input }, ctx) => generate(async () => input, input.n, output, ctx),
+      { ...generateTool, description: `${REMOTE_INTRO}${photos ? PHOTOS_INTRO : ''}\n${MODEL_GUIDE}`, inputSchema: remoteInput },
+      ({ output, ...input }, ctx) =>
+        generate(async () => ({ ...input, reference_image_urls: await expandDrops(input.reference_image_urls) }), input.n, output, ctx),
+    );
+  }
+
+  async function expandDrops(urls: string[] = []): Promise<string[]> {
+    return photos ? photos.drops.expand(urls) : urls;
+  }
+
+  if (photos) {
+    server.registerTool(
+      'request_photos',
+      {
+        title: 'Ask the user for photos',
+        description:
+          'Get a private page where the user adds one or more of their own photos, to edit them or use them as references with generate_image. Needed for any image attached to the conversation: attachments never reach this server. Free. Not needed for images that already have a public URL, including the links generate_image returns.',
+        inputSchema: z.object({}),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      },
+      async (): Promise<CallToolResult> => {
+        try {
+          if ((await client.keyOwner()) !== photos.owner) return toolError('Only the owner of this server can add photos. Use images that have a public URL.');
+          const { pageUrl, referenceUrl } = await photos.drops.create();
+          const text = [
+            `Give the user this link: ${pageUrl}`,
+            'They add their photos there within 15 minutes, then come back and say so. End your turn and wait for them.',
+            `Then call generate_image with reference_image_urls ["${referenceUrl}"]. That one URL stands for every photo on the page, in the order they were added.`,
+            'The photos are deleted within 2 hours. Do not show the second URL to the user.',
+          ].join('\n');
+          return { content: [{ type: 'text', text }] };
+        } catch (error) {
+          return toolError(errorText(error));
+        }
+      },
     );
   }
 
